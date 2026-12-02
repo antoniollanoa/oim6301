@@ -354,6 +354,35 @@ def _(ask, northwind_database):
     return
 
 
+@app.cell
+def _(ask, northwind_database):
+    #Going further.
+
+    ask(northwind_database, """
+        SELECT e.EmployeeID, e.FirstName, e.LastName,
+               COUNT(et.TerritoryID) AS territories
+        FROM employees AS e
+        JOIN employee_territories AS et ON et.EmployeeID = e.EmployeeID
+        GROUP BY e.EmployeeID, e.FirstName, e.LastName
+        ORDER BY territories DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT t.TerritoryID, t.TerritoryDescription
+        FROM territories AS t
+        WHERE NOT EXISTS (
+            SELECT 1 FROM employee_territories AS et
+            WHERE et.TerritoryID = t.TerritoryID
+        )
+        ORDER BY t.TerritoryDescription
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -466,6 +495,23 @@ def _(ask, northwind_database):
     return
 
 
+@app.cell
+def _(ask, northwind_database):
+    #Going further.
+
+    ask(northwind_database, """
+        SELECT o.OrderID, o.Freight, line_counts.lines
+        FROM orders AS o
+        JOIN (
+            SELECT OrderID, count(*) AS lines
+            FROM order_details
+            GROUP BY OrderID
+        ) AS line_counts ON line_counts.OrderID = o.OrderID
+        ORDER BY o.OrderID
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -509,6 +555,73 @@ def _(ask, northwind_database):
         FROM orders AS o
         JOIN order_details AS d ON d.OrderID = o.OrderID
         WHERE o.ShipCountry = 'USA'
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    #Going further.
+
+    ask(northwind_database, """
+        SELECT cat.CategoryName,
+               extract(year from o.OrderDate) AS order_year,
+               sum(d.UnitPrice * d.Quantity * (1 - d.Discount)) AS revenue
+        FROM orders AS o
+        JOIN order_details AS d ON d.OrderID = o.OrderID
+        JOIN products AS p ON p.ProductID = d.ProductID
+        JOIN categories AS cat ON cat.CategoryID = p.CategoryID
+        GROUP BY cat.CategoryName, order_year
+        ORDER BY cat.CategoryName, order_year
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        WITH yearly_revenue AS (
+            SELECT cat.CategoryName,
+                   extract(year from o.OrderDate) AS order_year,
+                   sum(d.UnitPrice * d.Quantity * (1 - d.Discount)) AS revenue
+            FROM orders AS o
+            JOIN order_details AS d ON d.OrderID = o.OrderID
+            JOIN products AS p ON p.ProductID = d.ProductID
+            JOIN categories AS cat ON cat.CategoryID = p.CategoryID
+            GROUP BY cat.CategoryName, order_year
+        )
+        SELECT CategoryName,
+               max(CASE WHEN order_year = (SELECT min(order_year) FROM yearly_revenue) THEN revenue END) AS first_year_revenue,
+               max(CASE WHEN order_year = (SELECT max(order_year) FROM yearly_revenue) THEN revenue END) AS last_year_revenue,
+               max(CASE WHEN order_year = (SELECT max(order_year) FROM yearly_revenue) THEN revenue END)
+                 - max(CASE WHEN order_year = (SELECT min(order_year) FROM yearly_revenue) THEN revenue END) AS growth
+        FROM yearly_revenue
+        GROUP BY CategoryName
+        ORDER BY growth DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    #Going further.
+
+    ask_server("""
+        SELECT st.Name AS territory, COUNT(*) AS orders, SUM(h.TotalDue) AS total_due
+        FROM Sales.SalesOrderHeader AS h
+        JOIN Sales.Customer AS c ON c.CustomerID = h.CustomerID
+        JOIN Sales.SalesTerritory AS st ON st.TerritoryID = c.TerritoryID
+        GROUP BY st.Name
+        ORDER BY total_due DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    ask_server("""
+        SELECT COUNT(*) AS total_orders, SUM(TotalDue) AS total_due
+        FROM Sales.SalesOrderHeader
     """)
     return
 
@@ -681,6 +794,23 @@ def _(ask, northwind_database):
     return
 
 
+@app.cell
+def _(ask, northwind_database):
+    #Going further.
+
+    ask(northwind_database, """
+        SELECT r.RegionDescription,
+               COUNT(t.TerritoryID) AS territories,
+               COUNT(DISTINCT et.TerritoryID) AS covered_territories
+        FROM regions AS r
+        JOIN territories AS t ON t.RegionID = r.RegionID
+        LEFT JOIN employee_territories AS et ON et.TerritoryID = t.TerritoryID
+        GROUP BY r.RegionDescription
+        ORDER BY r.RegionDescription
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -705,6 +835,21 @@ def _(ask, northwind_database):
                (SELECT COUNT(*) FROM employee_territories AS et WHERE et.EmployeeID = e.EmployeeID) AS territories
         FROM employees AS e
         ORDER BY orders DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    #Going further.
+
+    ask(northwind_database, """
+        SELECT e.EmployeeID, e.FirstName, e.LastName,
+               (SELECT COUNT(*) FROM orders AS o WHERE o.EmployeeID = e.EmployeeID) AS orders,
+               (SELECT COUNT(*) FROM employee_territories AS et WHERE et.EmployeeID = e.EmployeeID) AS territories,
+               (SELECT sum(o.Freight) FROM orders AS o WHERE o.EmployeeID = e.EmployeeID) AS total_freight
+        FROM employees AS e
+        ORDER BY total_freight DESC
     """)
     return
 
@@ -736,6 +881,23 @@ def _(ask, northwind_database):
         WHERE o.OrderDate >= DATE '2023-10-28' - INTERVAL 90 DAY
         GROUP BY s.CompanyName
         ORDER BY orders DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    #Going further.
+
+    ask(northwind_database, """
+        SELECT s.CompanyName,
+               extract(month from o.OrderDate) AS order_month,
+               COUNT(*) AS orders
+        FROM orders AS o
+        JOIN shippers AS s ON s.ShipperID = o.ShipVia
+        WHERE extract(year from o.OrderDate) = 2023
+        GROUP BY s.CompanyName, order_month
+        ORDER BY s.CompanyName, order_month
     """)
     return
 
@@ -775,6 +937,36 @@ def _(ask, northwind_database):
             GROUP BY p.CategoryID
         ) AS category_totals)
         ORDER BY revenue DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    #Going further.
+
+    ask(northwind_database, """
+        SELECT p.ProductName, cat.CategoryName, product_revenue.revenue
+        FROM (
+            SELECT d.ProductID,
+                   sum(d.UnitPrice * d.Quantity * (1 - d.Discount)) AS revenue
+            FROM order_details AS d
+            GROUP BY d.ProductID
+        ) AS product_revenue
+        JOIN products AS p ON p.ProductID = product_revenue.ProductID
+        JOIN categories AS cat ON cat.CategoryID = p.CategoryID
+        WHERE product_revenue.revenue > (
+            SELECT avg(pr2.revenue)
+            FROM (
+                SELECT d2.ProductID,
+                       sum(d2.UnitPrice * d2.Quantity * (1 - d2.Discount)) AS revenue
+                FROM order_details AS d2
+                GROUP BY d2.ProductID
+            ) AS pr2
+            JOIN products AS p2 ON p2.ProductID = pr2.ProductID
+            WHERE p2.CategoryID = p.CategoryID
+        )
+        ORDER BY cat.CategoryName, product_revenue.revenue DESC
     """)
     return
 

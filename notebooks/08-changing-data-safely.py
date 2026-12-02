@@ -217,6 +217,78 @@ def _(mo):
     return
 
 
+@app.cell
+def _(build_database, duckdb):
+    #1.
+    _database = build_database()
+
+    try:
+        _database.execute("DELETE FROM counties WHERE name = 'Norfolk'")
+        _message = "deleted"
+    except duckdb.ConstraintException as _error:
+        _message = str(_error).splitlines()[0]
+
+    _message
+    return
+
+
+@app.cell
+def _(build_database):
+    #2.
+    _database = build_database()
+
+    _database.execute("DELETE FROM towns WHERE county = 'Norfolk'")
+    _database.execute("DELETE FROM counties WHERE name = 'Norfolk'")
+
+    _database.sql("""
+        SELECT (SELECT count(*) FROM towns) AS towns,
+               (SELECT count(*) FROM counties) AS counties
+    """).pl()
+    return
+
+
+@app.cell
+def _(build_database, duckdb):
+    #3.
+    _database = build_database()
+
+    try:
+        _database.execute("""
+            UPDATE towns
+            SET county = 'Atlantis'
+            WHERE name = 'Wellesley'
+        """)
+        _message = "updated"
+    except duckdb.ConstraintException as _error:
+        _message = str(_error).splitlines()[0]
+
+    _message
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    4. Without a foreign key, the database would allow Wellesley to be
+    assigned to Atlantis, even though this county does not exist.
+    This would create inconsistent data and compromise data integrity.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    **Going Further**.
+    In a retail database, a manager might ask to delete a discontinued
+    product from the Products table. However, previous sales records
+    that reference this product should be preserved to maintain
+    historical sales information. Instead of deleting the product,
+    the manager could mark it as inactive.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
