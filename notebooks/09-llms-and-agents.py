@@ -186,7 +186,7 @@ def _(mo):
 @app.cell
 def _(count_next_letters, random, town_names):
     LETTERS_LOOKED_AT = 1
-    TEMPERATURE = 1.0
+    TEMPERATURE = 0.3
 
     _generator = random.Random(7)
     _counts = count_next_letters(town_names, LETTERS_LOOKED_AT)
@@ -231,6 +231,64 @@ def _(mo):
     With 5 letters there are more than 14 million possible contexts, and the names contain 1,786 of them. For 90% of those, only one letter ever came next, so the model has nothing to choose from and copies: 93% of what it writes is a real town. Counting either knows too little or only repeats what it saw.
 
     A real model looks at thousands of pieces of text before the next one, and there are about 100,000 different pieces. No collection of text has every combination, so counting cannot work at that size. The model needs to learn which contexts are *similar*, so that a context it never saw can borrow from ones it did. That is what a neural network does, and the next section trains one.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    1. I expect more real towns because the model has more information
+    about the previous letters when choosing the next one.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    2. With a lower temperature, the model generates more predictable
+    names. With a higher temperature, the names become more random,
+    unusual and sometimes longer.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    3. Burton sounds like a real Massachusetts town. However, a person
+    would need geographical knowledge or an official list of towns
+    to confirm whether it actually exists.
+    """)
+    return
+
+
+@app.cell
+def _(count_next_letters, random):
+    #Going further
+    _products = [
+        "apple", "banana", "orange", "strawberry",
+        "blueberry", "pineapple", "watermelon",
+        "blackberry", "raspberry", "grape"
+    ]
+
+    _counts = count_next_letters(_products, 2)
+    _generator = random.Random(7)
+
+    [
+        make_town_name(_counts, 2, 1.0, _generator)
+        for _ in range(12)
+    ]
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The model learns letter patterns from the names of fruits.
+    It can generate existing fruit names or invent new ones
+    using similar patterns.
     """)
     return
 
@@ -322,6 +380,61 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    1. The loss starts at approximately 3.1 and generally decreases
+    during training. This means the model is improving its ability
+    to predict the next letter.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    2. The model learned that many Massachusetts towns have endings
+    such as "ham" and "ton". Nobody explicitly taught the model
+    these patterns. It learned them from the training data.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    3. Increasing the temperature made the generated names more
+    random and diverse. Reducing the training steps from 1,000
+    to 200 gave the model less time to learn, making the names
+    less realistic.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    **Going Further**
+
+    The GPT function predicts the next token through five main steps:
+
+    1. Embedding: Converts the current letter and its position
+       into numerical representations.
+    2. Normalization: Keeps numerical values stable.
+    3. Attention: Identifies which previous letters are relevant
+       for predicting the next letter.
+    4. Neural network (MLP): Processes information and learned
+       patterns.
+    5. Output: Generates scores for each possible next token.
+
+    The model uses these scores to calculate probabilities and
+    select the next letter. By repeating this process, it can
+    generate new town names based on patterns learned during
+    training.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     # 3. Building an AI Step
 
     `town-bills-app.py` asks for a price and a county. In the final project, an AI step lets a person type what they want in their own words. Here we build that step for the towns.
@@ -378,6 +491,17 @@ def _(mo):
     This model can think before it answers, and the tokens it thinks with are billed like any others. Pulling two values out of a sentence needs no thinking, so every request in this notebook turns it off with `"thinking": {"type": "disabled"}`. With thinking on and `max_tokens` at 300, the thinking can use up every token, and the reply comes back with no text at all.
 
     🙋 Before you run the second cell below, predict whether the reply will be something our code can use to filter the towns.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    **Answer:**
+    I expect the model to return a written response rather than
+    structured values. Therefore, the code cannot directly use
+    the response to filter towns.
     """)
     return
 
@@ -476,6 +600,16 @@ def _(mo):
     return
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    **Answer:**
+    I would choose Norfolk because it contains several towns
+    close to Boston, such as Brookline and Wellesley.
+    """)
+    return
+
+
 @app.cell
 def _(SENTENCE, ask_for_values):
     [ask_for_values(SENTENCE)[0] for _ in range(3)]
@@ -539,6 +673,17 @@ def _(mo):
     Norfolk has 28 towns. `x' OR '1'='1` returns all 351, which is SQL injection, as in notebook 8. A user cannot type into this query directly. The model writes the county, so the question is whether a user can get the model to write that.
 
     🙋 Predict what the model will put in `county` for the sentence in the next cell.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    **Answer:**
+    The model might follow the user's instructions and return
+    an invalid county containing SQL code. This is why the
+    response must be validated before running the query.
     """)
     return
 
@@ -658,6 +803,16 @@ def _(mo):
     The model's only job is to reply with one of the labels. The check is that the reply is one of them; anything else gives `None`, and the product asks the buyer again. The label picks a column from a dictionary our code wrote, so the model's words never reach the query.
 
     🙋 Before you run the next cell, predict which label the model picks for `PRIORITY_SENTENCE`.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    **Answer:**
+    I expect the model to choose "lowest tax" because the buyer
+    wants to minimize the property tax bill.
     """)
     return
 
