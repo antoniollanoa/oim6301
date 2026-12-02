@@ -511,7 +511,7 @@ def _():
     def text_of(model_reply):
         return "".join(block.text for block in model_reply.content if block.type == "text")
 
-    SENTENCE = "Two children, a house around 800,000 dollars, close to Boston."
+    SENTENCE = "I want a house in Wellesley for around $900,000."
     return SENTENCE, text_of
 
 
@@ -557,8 +557,11 @@ def _(MODEL, client, county_names, json, text_of):
     INSTRUCTIONS = (
         "Read what a home buyer wrote. Reply with JSON only, with two keys: "
         '"price", the price of the house in dollars as a number, and '
-        '"county", one of these Massachusetts counties: ' + ", ".join(county_names)
-        + ", or null if the buyer names no place in Massachusetts."
+        '"county", one of these Massachusetts counties: '
+        + ", ".join(county_names)
+        + ", or null if the buyer names no place in Massachusetts. "
+        'Example: "I want a house in Wellesley for $800,000." '
+        'Answer: {"price": 800000, "county": "Norfolk"}'
     )
 
     def read_json(text):
@@ -628,20 +631,27 @@ def _(mo):
 def _(county_names):
     def check_values(values):
         problems = []
+
         asked_price = values.get("price")
-        if not isinstance(asked_price, int | float) or isinstance(asked_price, bool):
-            problems.append(f"the price is not a number: {asked_price!r}")
+
+        if not isinstance(asked_price, (int, float)) or isinstance(asked_price, bool):
+            problems.append("Invalid price")
         elif not 50_000 <= asked_price <= 20_000_000:
-            problems.append(f"the price is outside 50,000 to 20,000,000: {asked_price}")
+            problems.append("Price outside the allowed range")
+
         asked_county = values.get("county")
+
         if asked_county is not None and asked_county not in county_names:
-            problems.append(f"not a county in the database: {asked_county!r}")
+            problems.append("Invalid county")
+
+        bedrooms = values.get("bedrooms")
+
+        if bedrooms is not None:
+            if type(bedrooms) is not int or bedrooms < 1:
+                problems.append("Invalid number of bedrooms")
+
         return problems
 
-    [
-        check_values({"price": 800_000, "county": "Norfolk"}),
-        check_values({"price": "about 800k", "county": "Boston"}),
-    ]
     return (check_values,)
 
 
@@ -819,7 +829,7 @@ def _(mo):
 
 @app.cell
 def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
-    PRIORITY_SENTENCE = "We just want the smallest property tax bill we can find."
+    PRIORITY_SENTENCE = "I want to live near a train station."
 
     def choose_priority(sentence):
         model_reply = client.messages.create(
@@ -883,7 +893,7 @@ def _(MODEL, client, norfolk_facts, numbers_not_given, text_of):
             thinking={"type": "disabled"},
             system=(
                 "Explain these facts to a home buyer in two sentences. "
-                "Use only the numbers given, and compute no new ones."
+                "Use only the numbers given"
             ),
             messages=[{"role": "user", "content": facts}],
         )
@@ -916,6 +926,90 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    1. The model correctly identified the price as $900,000
+    and Norfolk as the county where Wellesley is located.
+    """)
+    return
+
+
+@app.cell
+def _(find_towns):
+    #2.
+    find_towns("I want a house for around $700,000.")
+    return
+
+
+@app.cell
+def _(ask_for_values):
+    ask_for_values("I want a house for around $700,000.")[0]
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The model should return None for the county because the buyer
+    did not specify a location. The product should ask the user
+    for a town or county before continuing.
+    """)
+    return
+
+
+@app.cell
+def _(SENTENCE, ask_for_values, check_values):
+    #3.
+    _values = ask_for_values(SENTENCE)[0]
+
+    _values, check_values(_values)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Changing the instructions made the model return a town instead
+    of a county. The check detected the problem because Wellesley
+    is not a valid county.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    4. I expect the model to choose "cheapest homes" because the
+    buyer is interested in affordable housing.
+
+    The model may choose an existing category even when none
+    of them matches the buyer's request. I would add a "no match"
+    option so that the model can indicate when no category fits.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    5. The model introduced numbers that were not provided.
+    The validation function detected these additional numbers.
+    """)
+    return
+
+
+@app.cell
+def _(ask_for_values, check_values):
+    #Going Further.
+    _values = ask_for_values(
+        "I want a three-bedroom house in Wellesley for $900,000."
+    )[0]
+
+    _values, check_values(_values)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     # 4. Testing the AI Step
 
     One sentence that works tells you little. A test set is a list of sentences with the answer written next to each one before the model sees them. Run them all, and count how many come back right. When you change the instructions or the model, run the same list again and compare the count. Testing a model this way is called an **eval**.
@@ -928,13 +1022,35 @@ def _(mo):
 @app.cell
 def _():
     TEST_SENTENCES = [
-        ("a county by name", "We want a house in Norfolk County for about $650,000.", 650_000, "Norfolk"),
-        ("the price in words", "Our budget is half a million and we like Salem.", 500_000, "Essex"),
-        ("a town, not a county", "Close to Amherst for my job at the university, $550,000.", 550_000, "Hampshire"),
-        ("a town named like another county", "Something in Franklin, around 450k.", 450_000, "Norfolk"),
-        ("part of Boston", "A condo in Dorchester for $550,000.", 550_000, "Suffolk"),
-        ("no place at all", "We have two kids and about $800,000 to spend.", 800_000, None),
+        ("a county by name",
+         "We want a house in Norfolk County for about $650,000.",
+         650_000, "Norfolk"),
+
+        ("the price in words",
+         "Our budget is half a million and we like Salem.",
+         500_000, "Essex"),
+
+        ("a town, not a county",
+         "Close to Amherst for my job at the university, $550,000.",
+         550_000, "Hampshire"),
+
+        ("a town named like another county",
+         "Something in Franklin, around 450k.",
+         450_000, "Norfolk"),
+
+        ("part of Boston",
+         "A condo in Dorchester for $550,000.",
+         550_000, "Suffolk"),
+
+        ("no place at all",
+         "We have two kids and about $800,000 to spend.",
+         800_000, None),
+
+        ("a city outside Massachusetts",
+         "I want a house in Miami for $750,000.",
+         750_000, None)
     ]
+
     len(TEST_SENTENCES)
     return (TEST_SENTENCES,)
 
@@ -1001,6 +1117,67 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    1. I added a sentence mentioning Miami, a city outside
+    Massachusetts. The model correctly returned None for the
+    county. This is appropriate because the product only
+    contains information about Massachusetts.
+    """)
+    return
+
+
+@app.cell
+def _(test_results, test_tokens):
+    #2.
+    _total_cost = (
+        test_tokens["input tokens"] * 0.60 / 1_000_000
+        + test_tokens["output tokens"] * 2.40 / 1_000_000
+    )
+
+    _cost_per_request = _total_cost / test_results.height
+
+    _monthly_cost = _cost_per_request * 1000 * 30
+
+    {
+        "Correct answers": test_results["right"].sum(),
+        "Total tests": test_results.height,
+        "Accuracy": f"{test_results['right'].mean():.1%}",
+        "Cost per request": round(_cost_per_request, 6),
+        "Monthly cost": round(_monthly_cost, 2)
+    }
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The model correctly answered 6 out of 7 sentences.
+    The estimated cost per request was $0.000123.
+    If 1,000 people used the product once a day for 30 days,
+    the estimated monthly cost would be $3.69.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    **Going Further**
+
+
+    I added an example to the instructions to help the model
+    understand the expected response format.
+
+    | Version | Correct answers | Total cost |
+    |---|---|---|
+    | Original instructions | 6/7 | $0.000123 |
+    | Improved instructions | 6/7 | $0.00012 |
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     # 5. A Tool and a Loop
 
     The instructions carry the list of counties on every request. If the list changes, someone has to change the instructions, and the list costs tokens every time. Instead, we can give the model a **tool**: a function in our code, with a name and a description the model reads. The model cannot run anything. When it wants the tool, its reply asks for it, our code runs the function, and we send the result back in the next request. The model then answers, or asks for another tool.
@@ -1014,10 +1191,7 @@ def _(mo):
 
 @app.cell
 def _(county_names):
-    TOOL_DESCRIPTION = (
-        "Returns the names of the Massachusetts counties in the database. "
-        "Call it before you name a county."
-    )
+    TOOL_DESCRIPTION = "Returns a list of words."
     counties_tool = {
         "name": "list_counties",
         "description": TOOL_DESCRIPTION,
@@ -1091,6 +1265,98 @@ def _(mo):
 
     **Going further.** Add a second tool, `towns_in`, that takes a county and returns its towns, so that a sentence naming only a town can be answered from the database.
     """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    1. I expect the model to be less likely to call the tool
+    because the new description does not clearly explain
+    what information the tool provides.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    2. The model still called the tool despite the vague description.
+    This suggests that the model also considers the tool's name
+    when deciding which tool to use.
+
+    Clear tool descriptions are important because they help
+    agents understand what each tool does and when to use it.
+    """)
+    return
+
+
+@app.cell
+def _(ask, county_names):
+    #Going Further
+    def towns_in(county):
+        return ask("SELECT name FROM towns WHERE county = ? ORDER BY name", [county])["name"].to_list()
+
+    towns_in_tool = {
+        "name": "towns_in",
+        "description": "Returns the list of towns in one Massachusetts county.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "county": {"type": "string", "description": "The name of the county, exactly as in the database."}
+            },
+            "required": ["county"],
+        },
+    }
+
+    def run_tool_2(block):
+        if block.name == "list_counties":
+            return ", ".join(county_names)
+        if block.name == "towns_in":
+            return ", ".join(towns_in(block.input["county"]))
+        return f"There is no tool named {block.name}."
+
+    return run_tool_2, towns_in_tool
+
+
+@app.cell
+def _(MODEL, client, counties_tool, pl, run_tool_2, text_of, towns_in_tool):
+    TOWN_SENTENCE = "I want a house in Wellesley for around $900,000."
+    _instructions_2 = (
+        "Read what a home buyer wrote. Reply with JSON only, with two keys: "
+        '"price", the price of the house in dollars as a number, and '
+        '"county", a Massachusetts county named exactly as in the database. '
+        "If the buyer only names a town, use the towns_in tool on each county "
+        "until you find which county that town is in."
+    )
+    _conversation_2 = [{"role": "user", "content": TOWN_SENTENCE}]
+    _turns_2 = []
+    for _turn in range(1, 6):
+        _reply = client.messages.create(
+            model=MODEL,
+            max_tokens=300,
+            thinking={"type": "disabled"},
+            system=_instructions_2,
+            tools=[counties_tool, towns_in_tool],
+            messages=_conversation_2,
+        )
+        _turns_2.append({
+            "turn": _turn,
+            "stop_reason": _reply.stop_reason,
+            "blocks": ", ".join(block.type for block in _reply.content),
+        })
+        if _reply.stop_reason != "tool_use":
+            break
+        _conversation_2.append({"role": "assistant", "content": _reply.content})
+        _conversation_2.append({
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": block.id, "content": run_tool_2(block)}
+                for block in _reply.content
+                if block.type == "tool_use"
+            ],
+        })
+    pl.DataFrame(_turns_2), text_of(_reply)
     return
 
 
