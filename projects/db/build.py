@@ -478,7 +478,7 @@ def _(members_without_bookings_result):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     mo.md("""
     **Expected answer:** Classes 1 and 2 are the only classes without bookings.
