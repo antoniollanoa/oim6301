@@ -537,11 +537,11 @@ def _(LogisticRegression, validation_accuracy):
 @app.cell(hide_code=True)
 def _(frequency_accuracy, mo, recency_accuracy):
     mo.md(f"""
-    Recency alone has a validation accuracy of {recency_accuracy:.3f}.
-    Frequency alone has a validation accuracy of {frequency_accuracy:.3f}.
-
-    The feature with the higher validation accuracy is more useful
-    on its own for predicting whether customers buy again.
+    {"Frequency" if frequency_accuracy > recency_accuracy else "Recency"}
+    is more useful on its own for predicting whether customers buy again.
+    Its validation accuracy is
+    {max(frequency_accuracy, recency_accuracy):.3f}, compared with
+    {min(frequency_accuracy, recency_accuracy):.3f} for the other feature.
     """)
     return
 
@@ -813,7 +813,7 @@ def _(
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    If training accuracy is much higher than validation accuracy, the model is overfitting. It predicts the customers it learned from better than customers it did not train on.
+    The gradient boosting model is overfitting. Its training accuracy is 83.1%, while its validation accuracy is 65.9%, a gap of 17.2 percentage points. It predicts the customers it trained on much better than customers it did not train on.
     """)
     return
 
